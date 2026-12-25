@@ -21,6 +21,12 @@ button{pointer-events:auto;font:600 18px Figtree,system-ui,sans-serif;min-height
 button.q{background:none;color:#d5d5dc;font-size:16px;min-height:44px}
 button:focus-visible{outline:3px solid #35e0ff;outline-offset:3px}
 .end{margin-top:auto;display:flex;flex-direction:column;gap:8px;padding-top:20px}
+#menu{position:fixed;top:12px;right:12px;display:none;flex-direction:column;align-items:flex-end;gap:6px;z-index:2}
+[data-p=play][data-s=r] #menu{display:flex}
+#menu button{font-size:14px;min-height:44px;border-radius:22px;padding:0 16px;background:#16161bcc;color:#fff}
+#menu .w{display:none}[data-m="1"] #menu .w{display:block}
+#menu i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:8px;background:#6a6a76}#menu .on i{background:#ffb02e}
+#tip{position:fixed;left:24px;right:24px;bottom:34px;margin:auto;text-align:center;max-width:none;color:#fff;pointer-events:none;opacity:0;transition:opacity .5s}#tip.on{opacity:1}
 #re{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#000b;color:#fff;font-size:15px;min-height:44px;opacity:0;pointer-events:none;transition:opacity .3s;white-space:nowrap}
 #re.on{opacity:1;pointer-events:auto}
 .row{display:flex;gap:8px}.row input{pointer-events:auto;user-select:text;-webkit-user-select:text;touch-action:auto;flex:1;min-width:0;min-height:48px;border:0;border-radius:24px;background:#26262c;color:#fff;font:600 17px Figtree,system-ui,sans-serif;padding:0 20px;text-transform:uppercase}
@@ -42,9 +48,11 @@ button:focus-visible{outline:3px solid #35e0ff;outline-offset:3px}
   <button id="share" style="margin-top:8px">Linki gönder</button>
   <button id="solo2" class="q">Tek ekranda izle</button></div>
 </section>
+<div id="menu"><button id="mode">Dalga modu</button><button id="col" class="w"><i></i>Sabit renk</button><button id="wall" class="w"><i></i>Duvarlar</button><button id="clr" class="w">Temizle</button></div>
+<p id="tip">Dokun, basılı tut ya da kaydır. Turuncu tepe, mavi çukur.</p>
 <button id="re">Sağ sol değiştir</button>
 
-<script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="net.js"></script>
+<script src="mqtt.min.js"></script><script src="qrcode.js"></script><script src="net.js?v=3"></script><script src="waves.js?v=3"></script>
 <script id="vs" type="x">
 precision highp float;
 attribute vec2 a;
@@ -92,6 +100,23 @@ vec4 shape(float k,vec2 q,float t){
     v=vec3(m*cos(o),m*sin(o),r*sin(f)+.22*sin(2.*o+t*.8));
     return vec4(rx(ry(v,.6*sin(t*.3)),.5*cos(t*.23)),h*.45+p.x*.6);
   }
+  if(k>7.5){ // iki telefon arasında bölünüp birleşen hücre
+    float A=.52+.2*sin(t*.62-1.2),B4=.0905,X=sqrt(A*A+sqrt(B4))*sin(p.x*PI*.5),o=p.y*PI;
+    float q=sqrt(4.*A*A*X*X+B4)-X*X-A*A,r=sqrt(max(q,0.00002)); h=sin(o*4.+X*9.-t*1.8);
+    r*=1.05+.09*h; v=vec3(X*1.12,r*cos(o),r*sin(o));
+    float c=cos(.35*sin(t*.3)),z=sin(.35*sin(t*.3)); v.yz=vec2(c*v.y-z*v.z,z*v.y+c*v.z);
+    v.xy=vec2(ax.x*v.x-ax.y*v.y,ax.y*v.x+ax.x*v.y); return vec4(v,h*.4+X*.7);
+  }
+  if(k>6.5){ // Klein şişesi
+    float o=p.x*PI,f=p.y*PI,m=.56+.09*sin(t*.7); float a1=cos(o*.5)*sin(f)-sin(o*.5)*sin(2.*f),b1=sin(o*.5)*sin(f)+cos(o*.5)*sin(2.*f);
+    h=sin(f*3.+o*2.-t*1.5); a1*=.33+.025*h; b1*=.33+.025*h;
+    v=vec3((m+a1)*cos(o),b1,(m+a1)*sin(o)); return vec4(rx(ry(v,t*.3),.75+.35*sin(t*.21)),h*.35+p.y*.5);
+  }
+  if(k>5.5){ // girdap
+    float o=p.x*PI,l=.04+1.45*(q.y*q.y*.6+q.y*.4); h=sin(3.*o-l*8.+t*2.2)*smoothstep(.05,.5,l);
+    float a1=o+t*.35+.9/(l+.35); v=vec3(l*cos(a1),-.2/(l+.16)+.35+.1*h,l*sin(a1));
+    return vec4(rx(v,.8+.12*sin(t*.3)),h*.5-l*.4);
+  }
   // iki ekranı bağlayan burgu şerit
   float g=p.x*3.6+t*.9, b=p.y*(.52+.16*sin(p.x*5.-t*1.3));
   h=sin(p.x*7.-t*2.+p.y*3.);
@@ -117,6 +142,25 @@ void main(){
   br=clamp(1.25-(w-.6)*.75,.25,1.3)*(.8+.35*s.w)*intro+glow;
 }
 </script>
+<script id="wv" type="x">
+precision highp float;
+attribute vec2 g; attribute vec3 h; // ızgara noktası, yükseklik ve eğim
+uniform vec2 org,size,off; uniform float cell,M,dim,stat,G,span; varying mediump vec3 col;
+void main(){
+  vec2 q=(g-M)*cell; float sn=.82,cs=.572;
+  vec2 d=org+vec2(q.x,q.y*sn-h.x*cs*1.7)+off;
+  gl_Position=vec4(d.x*2./size.x-1.,1.-d.y*2./size.y,.5-(q.y*cs+h.x*sn)/span,1.);
+  float a=clamp(h.x/9.,-1.,1.),m=pow(abs(a),.6),lit=clamp((h.z*.8-h.y*.5)/6.,-1.,1.);
+  vec3 S=a>0.?mix(vec3(.085,.09,.13),vec3(1.,.55,.08),m):mix(vec3(.085,.09,.13),vec3(.05,.36,1.),m);
+  S=mix(S,vec3(1.,.95,.82),smoothstep(.75,1.,a)); S*=1.15+.55*lit;
+  vec3 F=.5+.5*cos(6.28318*(a*.32+q.x/span*.5+q.y/span*.3+G*.04+vec3(0.,.33,.67)));
+  F*=.32+.75*m+.4*max(lit,0.);
+  col=mix(F,S,stat)*dim;
+}
+</script>
+<script id="wf" type="x">
+precision mediump float; varying vec3 col; void main(){gl_FragColor=vec4(col,1.);}
+</script>
 <script id="fs" type="x">
 precision mediump float; varying highp vec3 col; varying highp float br; uniform float dim;
 void main(){gl_FragColor=vec4(col*br*dim,1.);}
@@ -125,40 +169,43 @@ void main(){gl_FragColor=vec4(col*br*dim,1.);}
 /* Göz kararı yerleşim: A solda, B sağda, ekranların ortaları aynı hizada. Koordinat A ekranının pikseli */
 const GAP=30;
 function place(A,B){const t=[A[0]+GAP,(A[1]-B[1])/2],y0=Math.min(0,t[1]),y1=Math.max(A[1],t[1]+B[1]),w=t[0]+B[0];
-  return{t,C:[w/2,(y0+y1)/2],R:Math.max(w,y1-y0)/2,ax:[1,0]}}
+  return{t,b:[0,y0,w,y1-y0],C:[w/2,(y0+y1)/2],R:Math.max(w,y1-y0)/2,ax:[1,0]}}
 </script>
 <script>
 {
 const $=i=>document.getElementById(i),B=document.body,cv=$('gl');
 let W=1,H=1,dpr=1,phase='home',room=null,me=null,mate=null,host=true,left=true,view=null,t0=Date.now()/1000-3;
 let clock=0,samples=[],sent={},pingN=0,lastPing=-1,wantReady=false,readyAt=0;
-let rips=[],reT=0,sw=0,key='';
+let rips=[],reT=0,sw=0,key='',cfg={n:0,mode:0,col:1,wall:0,at:0},mine=[],pool=null,poolKey='',seenEv=[],fing=new Map(),tipT=0;
 const now=()=>Date.now()+clock,num=a=>Array.isArray(a)&&a.every(Number.isFinite);
 const say=o=>{if(room)room.presence(o).catch(()=>{})};
 function setPhase(p){phase=p;B.dataset.p=p;$('re').classList.remove('on')}
-function soloView(){return{t:[0,0],C:[W/2,H/2],R:Math.max(W*.62,Math.min(W,H)*.5),ax:[1,0],me:'a',solo:true}}
+function soloView(){return{t:[0,0],b:[0,0,W,H],C:[W/2,H/2],R:Math.max(W*.62,Math.min(W,H)*.5),ax:[1,0],me:'a',solo:true}}
 function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(2,devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;if(!view||view.solo)view=soloView();say({sz:[W,H]});if(mate&&phase==='play')layout()}
 
 /* ---- çizim ---- */
-const N=100,gl=cv.getContext('webgl',{antialias:true,alpha:false});let U={},cnt={};
+const N=100,gl=cv.getContext('webgl',{antialias:true,alpha:false});let U={},cnt={},P,vb,eb,WP,WU={},wb=[],wn=0,wl=0,buf=null;
 if(gl){
   const sh=(t,i)=>{const s=gl.createShader(t);gl.shaderSource(s,$(i).textContent);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));return s};
-  const P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,'vs'));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,'fs'));gl.linkProgram(P);gl.useProgram(P);
+  const prog=(v,f,at)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));at.forEach((n,i)=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);return p};
+  P=prog('vs','fs',['a']);WP=prog('wv','wf',['g','h']);wb=[0,0,0].map(()=>gl.createBuffer());
+  for(const n of['org','size','off','cell','M','dim','stat','G','span'])WU[n]=gl.getUniformLocation(WP,n);
   for(const n of['kA','kB','mixr','tA','tB','G','intro','R','ps','C','size','off','ax','inv','rip','dim'])U[n]=gl.getUniformLocation(P,n);
   const v=[],tri=[],ln=[];
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){v.push(i/(N-1),j/(N-1));const k=j*N+i;if(i<N-1)ln.push(k,k+1);if(j<N-1)ln.push(k,k+N);if(i<N-1&&j<N-1)tri.push(k,k+1,k+N,k+1,k+N+1,k+N)}
-  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
-  const a=gl.getAttribLocation(P,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(tri.concat(ln)),gl.STATIC_DRAW);
+  vb=gl.createBuffer();eb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,eb);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(tri.concat(ln)),gl.STATIC_DRAW);
   cnt={tri:tri.length,ln:ln.length};gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(0,0,0,1);
 }
-const SHAPES=6,LEN=16,MORPH=3.5;
+const SHAPES=9,LEN=16,MORPH=3.5;
 function draw(){
   requestAnimationFrame(draw);
   if(!gl||!view)return;
   const t=now()/1000-t0,T=Math.max(0,t),n=Math.floor(T/LEN),l=T-n*LEN,m=Math.max(0,(l-(LEN-MORPH))/MORPH);
   const o=view.me==='b'?[-view.t[0],-view.t[1]]:[0,0];
   gl.viewport(0,0,cv.width,cv.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  if(cfg.mode===1&&phase==='play')return drawPool(o,T);
+  gl.useProgram(P);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.enableVertexAttribArray(0);gl.disableVertexAttribArray(1);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,eb);
   gl.uniform1f(U.kA,n%SHAPES);gl.uniform1f(U.kB,(n+1)%SHAPES);gl.uniform1f(U.mixr,m*m*(3-2*m));
   gl.uniform1f(U.tA,l+MORPH*(n>0));gl.uniform1f(U.tB,l-(LEN-MORPH));gl.uniform1f(U.G,T);
   const q=Math.min(1,Math.max(0,t)/2.2);gl.uniform1f(U.intro,q*q*(3-2*q));
@@ -169,17 +216,47 @@ function draw(){
   gl.uniform1f(U.dim,1.15);gl.drawArrays(gl.POINTS,0,N*N);
 }
 
+/* ---- dalga havuzu ---- */
+function drawPool(o,T){
+  const k=[view.b,cfg.at,cfg.wall].join();
+  if(k!==poolKey){poolKey=k;pool=makePool(view.b,cfg.wall===1);const{nx,ny}=pool,g=[],t=[],l=[];
+    for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){g.push(x,y);const i=y*nx+x;if(x<nx-1&&y<ny-1)t.push(i,i+1,i+nx,i+1,i+nx+1,i+nx);if(x<nx-1&&y%2===0)l.push(i,i+1);if(y<ny-1&&x%2===0)l.push(i,i+nx)}
+    gl.bindBuffer(gl.ARRAY_BUFFER,wb[0]);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(g),gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,wb[2]);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(t.concat(l)),gl.STATIC_DRAW);
+    wn=t.length;wl=l.length;buf=new Float32Array(nx*ny*3);seenEv=seenEv.filter(e=>e[3]>=cfg.at)}
+  const n=now();for(const f of fing.values())if(n-f.t>WAVE.HOLD)drop(f,.8);
+  for(const e of seenEv)pool.add(e,cfg.at);seenEv=seenEv.filter(e=>e[3]>n-3000);
+  pool.run(n-cfg.at);pool.out(buf);
+  gl.useProgram(WP);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,wb[0]);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,wb[1]);gl.bufferData(gl.ARRAY_BUFFER,buf,gl.DYNAMIC_DRAW);gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,wb[2]);
+  gl.uniform2f(WU.org,view.b[0],view.b[1]);gl.uniform2f(WU.size,W,H);gl.uniform2fv(WU.off,o);gl.uniform1f(WU.cell,pool.cell);gl.uniform1f(WU.M,pool.M);
+  gl.uniform1f(WU.stat,cfg.col);gl.uniform1f(WU.G,T);gl.uniform1f(WU.span,(view.b[2]+view.b[3])*1.6);
+  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,2);gl.uniform1f(WU.dim,.72);gl.drawElements(gl.TRIANGLES,wn,gl.UNSIGNED_SHORT,0);gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.uniform1f(WU.dim,1.35);gl.drawElements(gl.LINES,wl,gl.UNSIGNED_SHORT,wn*2);
+}
+const f1=x=>Math.round(x*10)/10;
+function drop(f,a){f.t=now();f.lx=f.x;f.ly=f.y;const e=[Math.floor(Math.random()*1e9),f1(f.x),f1(f.y),Math.round(f.t),a];seenEv.push(e);mine=mine.filter(z=>z[3]>f.t-2500).concat([e]).slice(-24);say({ev:mine})}
+function showCfg(){B.dataset.m=cfg.mode;$('mode').textContent=cfg.mode?'Şekillere dön':'Dalga modu';$('col').classList.toggle('on',cfg.col===1);$('wall').classList.toggle('on',cfg.wall===1)}
+function setCfg(o,fresh){const m=cfg.mode;cfg={...cfg,...o,n:cfg.n+1};if(fresh){cfg.at=Math.round(now());mine=[]}say({cfg,ev:mine});showCfg();if(cfg.mode&&!m)tip()}
+function tip(){$('tip').classList.add('on');clearTimeout(tipT);tipT=setTimeout(()=>$('tip').classList.remove('on'),4500)}
+$('mode').onclick=()=>{$('re').classList.remove('on');$('tip').classList.remove('on');setCfg({mode:cfg.mode?0:1},true)};
+$('col').onclick=()=>setCfg({col:cfg.col?0:1});$('wall').onclick=()=>setCfg({wall:cfg.wall?0:1},true);$('clr').onclick=()=>setCfg({},true);
+
 /* ---- akış ---- */
 function layout(){ // iki ekranın ortak yerleşimi, boyut ya da taraf değişince yenilenir
   const z=mate.presence.sz;if(!num(z)||z.length!==2)return;const k=[left,W,H,z].join();if(k===key)return;key=k;
-  view={...(left?place([W,H],z):place(z,[W,H])),me:left?'a':'b'}}
+  B.dataset.s=left?'l':'r';view={...(left?place([W,H],z):place(z,[W,H])),me:left?'a':'b'}}
 function onPeers({peers}){
   me=peers.find(p=>p.sameTab)||me;if(!me||!wantReady)return;
   const old=mate&&mate.peer,oth=peers.filter(p=>!p.sameTab&&p.kind==='viewer'&&Number.isFinite(p.presence.r));
   mate=oth.find(p=>p.peer===old)||oth.sort((x,y)=>y.presence.r-x.presence.r)[0]||null;
   if(!mate)return;
   const q=mate.presence;
-  if(mate.peer!==old){host=me.peer<mate.peer;samples=[];sent={};clock=0;lastPing=-1;key='';sw=Math.max(sw,q.sw|0);if(host)say({t0:now()+900})}
+  if(mate.peer!==old){host=me.peer<mate.peer;samples=[];sent={};clock=0;lastPing=-1;key='';sw=Math.max(sw,q.sw|0);if(host){say({t0:now()+900});if(cfg.mode)setCfg({},true)}}
+  const c=q.cfg;if(c&&num([c.n,c.mode,c.col,c.wall,c.at])&&(c.n>cfg.n||(c.n===cfg.n&&!host&&c.at!==cfg.at))){const m=cfg.mode;cfg={n:c.n,mode:c.mode?1:0,col:c.col?1:0,wall:c.wall?1:0,at:c.at};showCfg();if(cfg.mode&&!m)tip()}
+  if(Array.isArray(q.ev))for(const e of q.ev.slice(-24))if(num(e)&&e.length===5&&Math.abs(e[4])<=1&&!seenEv.some(z=>z[0]===e[0]))seenEv.push(e);
   if((q.sw|0)>sw)sw=q.sw|0;
   // odayı kuran solda başlar, eşitse kimlik karar verir
   const mk=me.presence.mk?1:0,tk=q.mk?1:0;left=(mk!==tk?mk>tk:host)!==(sw%2===1);
@@ -211,7 +288,7 @@ function full(){try{const e=document.documentElement;e.requestFullscreen&&e.requ
 addEventListener('popstate',()=>{if(phase!=='home')try{history.pushState(1,'',location.href)}catch(e){}});
 $('join').onclick=()=>{const c=clean($('code').value);if(c.length===4){code=c;full();go()}else $('code').focus()};
 $('share').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'Yan Yana',url:link()});else{await navigator.clipboard.writeText(link());$('share').textContent='Link kopyalandı'}}catch(e){}};
-$('solo').onclick=$('solo2').onclick=()=>{wantReady=false;mate=null;key='';say({r:null});view=soloView();t0=now()/1000;rips=[];setPhase('play')};
+$('solo').onclick=$('solo2').onclick=()=>{wantReady=false;mate=null;key='';B.dataset.s='r';say({r:null});view=soloView();t0=now()/1000;rips=[];setPhase('play')};
 $('re').onclick=()=>{if(view.solo){setPhase('home');return}sw++;say({sw});onPeers({peers:room.peers()})};
 function noRoom(){if(mate)return;$('wt').textContent='Bağlantı kurulamadı';$('wp').textContent='İnternet bağlantısını kontrol edip sayfayı yenile.'}
 
@@ -220,12 +297,16 @@ addEventListener('touchstart',e=>{if(phase==='play')if(!e.target.closest('button
 addEventListener('pointerdown',e=>{if(e.target.closest('button,input'))return;
   if(phase==='play'){
     const x=e.clientX,y=e.clientY,p=view.me==='b'?[x+view.t[0],y+view.t[1]]:[x,y];
+    if(cfg.mode){const f={x:p[0],y:p[1]};fing.set(e.pointerId,f);drop(f,1);return}
     const r=[p[0],p[1],now(),Math.random()];rips.push(r);rips=rips.slice(-12);say({rip:r});
     $('re').textContent=view.solo?'Başa dön':'Sağ sol değiştir';$('re').classList.add('on');clearTimeout(reT);reT=setTimeout(()=>$('re').classList.remove('on'),2500)}
 });
+addEventListener('pointermove',e=>{const f=fing.get(e.pointerId);if(!f)return;const b=view.me==='b';f.x=e.clientX+(b?view.t[0]:0);f.y=e.clientY+(b?view.t[1]:0);
+  if(Math.hypot(f.x-f.lx,f.y-f.ly)>24&&now()-f.t>35)drop(f,.38)});
+for(const n of['pointerup','pointercancel'])addEventListener(n,e=>fing.delete(e.pointerId));
 addEventListener('hashchange',()=>location.reload());
 addEventListener('resize',resize);resize();draw();
-window.__dbg=()=>({phase,host,left,view,clock,t0});
+window.__dbg=()=>({phase,host,left,view,clock,t0,cfg,step:pool&&pool.step,f:pool&&Array.from(pool.field()).filter((_,i)=>i%997===0),mx:pool&&Math.max(...pool.field())});
 }
 </script>
 </body></html>
