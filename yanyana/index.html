@@ -66,7 +66,7 @@ vec3 rx(vec3 p,float r){float c=cos(r),s=sin(r);return vec3(p.x,c*p.y-s*p.z,s*p.
 vec3 ry(vec3 p,float r){float c=cos(r),s=sin(r);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
 float peak(vec2 p,vec2 c,float w){vec2 d=p-c;return exp(-dot(d,d)/w);}
 // Her dalga kendi halkasını yayar. Başka bir dalganın önüyle buluştuğu noktada durur, yığılıp yükselir, geri döner.
-const float CV=.5,LIFE=6.5;
+const float CV=.5,LIFE=5.;
 float waves(vec2 p){
   float sum=0.;
   for(int i=0;i<10;i++){ vec4 a=wvs[i]; if(a.w<=0.||a.z<=0.||a.z>LIFE)continue;
@@ -74,11 +74,12 @@ float waves(vec2 p){
     for(int j=0;j<10;j++){ vec4 b=wvs[j]; if(j==i||b.w<=0.)continue;
       vec2 v=b.xy-a.xy; float k=CV*(a.z-b.z); if(dot(v,v)<=k*k+.004)continue;
       float o=b.z*CV-length(p-b.xy),n=(f-o)*.5,m=(f+o)*.5/CV-.12;   // n: buluşma çizgisine uzaklık, m: çarpışmadan beri geçen süre
-      back=max(back,smoothstep(.06,-.2,n));                          // çizgide yavaşlar, geri dönen dalga biraz zayıf
-      pile+=.2*exp(-n*n/.022-m*m/.05); }                             // birbirine binen yükselme, çiftin iki yanında eşit
+      back=max(back,b.w*smoothstep(.06,-.2,n));                          // çizgide yavaşlar, geri dönen dalga biraz zayıf
+      pile+=.13*b.w*exp(-n*n/.022-m*m/.05); }                             // birbirine binen yükselme, çiftin iki yanında eşit
     float fade=a.w*smoothstep(LIFE,LIFE*.5,a.z)*smoothstep(0.,.25,a.z);
-    f-=.12*back; float g=(.3-.06*back)*exp(-f*f/.0085)-.07*exp(-(f-.2)*(f-.2)/.012)+pile;
+    f-=.12*back; float g=(.21-.05*back)*exp(-f*f/.0085)-.05*exp(-(f-.2)*(f-.2)/.012)+pile;
     sum+=g*fade; }
+  if(sum>0.)sum=.6*(1.-exp(-sum/.52)); // kaç dalga binerse binsin tepe .6'yı geçmez
   return sum;
 }
 // xyz: konum, w: renk değeri
@@ -156,7 +157,7 @@ void main(){
   gl_PointSize=ps*(1.+glow*1.5)/w;
   float hue=s.w*.42+a.x*.35+a.y*.18+G*.035;
   col=.5+.5*cos(6.28318*(hue+vec3(0.,.33,.67))); col=mix(col,col*col*1.5,.4)+.06;
-  if(kA>8.5){ float f=clamp(s.w/.72,0.,1.); f=pow(f,.8); // yükseklik haritası: mor, mavi, yeşil, sarı, kırmızı
+  if(kA>8.5){ float f=clamp(s.w/.55,0.,1.); f=pow(f,.8); // yükseklik haritası: mor, mavi, yeşil, sarı, kırmızı
     col=.5+.5*cos(6.28318*(.27+.73*f+(1.-stat)*G*.06+vec3(0.,.33,.67))); col=mix(col,col*col*1.5,.35)+.05+.45*smoothstep(.93,1.,f);
     br=.42+1.05*f; return; }
   br=clamp(1.25-(w-.6)*.75,.25,1.3)*(.8+.35*s.w)*intro+glow;
@@ -177,7 +178,7 @@ function place(A,B){const t=[A[0]+GAP,(A[1]-B[1])/2],y0=Math.min(0,t[1]),y1=Math
 const $=i=>document.getElementById(i),B=document.body,cv=$('gl');
 let W=1,H=1,dpr=1,phase='home',room=null,me=null,mate=null,host=true,left=true,view=null,t0=Date.now()/1000-3;
 let clock=0,samples=[],sent={},pingN=0,lastPing=-1,wantReady=false,readyAt=0;
-let rips=[],reT=0,sw=0,key='',cfg={n:0,mode:0,col:1,wall:0,at:0},mine=[],seenEv=[],fing=new Map(),tipT=0;
+let rips=[],reT=0,sw=0,key='',cfg={n:0,mode:0,col:1,wall:0,at:0},mine=[],seenEv=[],tipT=0;
 const now=()=>Date.now()+clock,num=a=>Array.isArray(a)&&a.every(Number.isFinite);
 const say=o=>{if(room)room.presence(o).catch(()=>{})};
 function setPhase(p){phase=p;B.dataset.p=p;$('re').classList.remove('on')}
@@ -217,9 +218,9 @@ function draw(){
 
 /* ---- çarpışan dalgalar ---- */
 function sendWaves(){
-  const n=now();for(const f of fing.values())if(n-f.t>900)drop(f,1);
-  seenEv=seenEv.filter(e=>e[3]>=cfg.at&&n-e[3]<6600).sort((a,b)=>a[3]-b[3]||a[0]-b[0]);
-  const w=new Float32Array(40);seenEv.slice(-10).forEach((e,i)=>w.set([e[1],e[2],(n-e[3])/1000,e[4]],i*4));
+  const n=now(),MAX=4; // aynı anda en çok 4 dalga, fazlasında en eskisi yumuşakça söner
+  seenEv=seenEv.filter(e=>e[3]>=cfg.at&&n-e[3]<5100).sort((a,b)=>a[3]-b[3]||a[0]-b[0]);
+  const w=new Float32Array(40);seenEv.slice(-10).forEach((e,i,a)=>{const x=a[i+MAX];w.set([e[1],e[2],(n-e[3])/1000,e[4]*(x?Math.max(0,1-(n-x[3])/500):1)],i*4)});
   gl.uniform4fv(U.wvs,w);gl.uniform1f(U.stat,cfg.col)}
 function ground(x,y){ // dokunulan dünya pikselinin eğik zemindeki karşılığı
   const sx=(x-view.C[0])/view.R,sy=-(y-view.C[1])/view.R,s=Math.sin(.85),c=Math.cos(.85),q=sy/(sy*c/3.1-s),k=v=>Math.max(-1.65,Math.min(1.65,v));
@@ -285,13 +286,10 @@ addEventListener('touchstart',e=>{if(phase==='play')if(!e.target.closest('button
 addEventListener('pointerdown',e=>{if(e.target.closest('button,input'))return;
   if(phase==='play'){
     const x=e.clientX,y=e.clientY,p=view.me==='b'?[x+view.t[0],y+view.t[1]]:[x,y];
-    if(cfg.mode){const f=ground(p[0],p[1]);fing.set(e.pointerId,f);drop(f,1);return}
+    if(cfg.mode){const f=ground(p[0],p[1]);drop(f,1);return}
     const r=[p[0],p[1],now(),Math.random()];rips.push(r);rips=rips.slice(-12);say({rip:r});
     $('re').textContent=view.solo?'Başa dön':'Sağ sol değiştir';$('re').classList.add('on');clearTimeout(reT);reT=setTimeout(()=>$('re').classList.remove('on'),2500)}
 });
-addEventListener('pointermove',e=>{const f=fing.get(e.pointerId);if(!f)return;const b=view.me==='b';Object.assign(f,ground(e.clientX+(b?view.t[0]:0),e.clientY+(b?view.t[1]:0)));
-  if(Math.hypot(f.x-f.lx,f.y-f.ly)>.45&&now()-f.t>250)drop(f,1)});
-for(const n of['pointerup','pointercancel'])addEventListener(n,e=>fing.delete(e.pointerId));
 addEventListener('hashchange',()=>location.reload());
 addEventListener('resize',resize);resize();draw();
 window.__dbg=()=>({phase,host,left,view,clock,t0,cfg,ev:seenEv});
